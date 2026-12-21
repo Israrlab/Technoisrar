@@ -1,4 +1,3 @@
-
 (function() {
   window.egShowToast = function(msg) {
     // Toast popups disabled by user request
@@ -215,7 +214,8 @@
 })();
 
 
- <!---script 2 ----->
+// script 2
+
 
 document.addEventListener('DOMContentLoaded', () => {
   window.handleTimerPresetChange = function() {
@@ -685,7 +685,7 @@ document.addEventListener('DOMContentLoaded', () => {
     html += '.copy-btn{margin-top:10px;background:linear-gradient(110deg,#4ce3a8,#1ecb88);color:#02110c;padding:12px;border-radius:12px;display:block;text-align:center;text-decoration:none;font-weight:800;}\n';
     html += '.footer{margin-top:20px;text-align:center;color:#4a5568;font-size:10px;letter-spacing:1px;}\n</style>\n</head>\n<body>\n';
     html += '<header class="header"><div class="brand"><span class="brand-dot"></span>SECURE ACCESS</div><div class="admin">GATEWAY PREVIEW</div></header>\n';
-    html += '<main class="wrapper"><section class="hero"><div class="badge">VERIFICATION REQUIRED</div><h1>Access Gateway</h1><p>Complete the verification steps below to unlock your access key or file.</p><div style="display:flex;justify-content:center;align-items:center;width:100%;min-height:50px;margin:12px auto;overflow:hidden;text-align:center;"><script>atOptions={"key":"8ce9b8865116f6e66e7fd1eb8048bcd6","format":"iframe","height":50,"width":320,"params":{}};<\/script><script data-cfasync="false" src="https://bicea.org/22/8ce9b8865116f6e66e7fd1eb8048bcd6"><\/script></div></section><section class="panel">\n';
+    html += '<main class="wrapper"><section class="hero"><div class="badge">VERIFICATION REQUIRED</div><h1>Access Gateway</h1><p>Complete the verification steps below to unlock your access key or file.</p><div style="display:flex;justify-content:center;align-items:center;width:100%;min-height:50px;margin:12px auto;overflow:hidden;text-align:center;"><script>atOptions={"key":"8ce9b8865116f6e66e7fd1eb8048bcd6","format":"iframe","height":50,"width":320,"params":{}};<\/script><script data-cfasync="false" src="https://bicea.org/22/8ce9b8865116f6e66e7fd1eb8048bcd6.js"><\/script></div></section><section class="panel">\n';
 
     links.forEach(function(item, idx){
       const sNum = idx + 1;
@@ -701,7 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     html += '<div class="step" id="step' + keyStepNum + '"><div class="head"><span class="num">' + pad(keyStepNum) + '</span><span class="status" id="status' + keyStepNum + '">LOCKED</span></div><h2>' + (outputMode === 'url' ? 'Download File' : 'Your Access Key') + '</h2><p class="desc">' + (outputMode === 'url' ? 'Your file download link is locked until verification completes.' : 'Your access key is locked until verification completes.') + '</p><div id="keyBox"><div style="font-size:11px;color:#64748a;text-align:center;padding:10px;">Complete previous steps to unlock.</div></div></div>\n';
-    html += '</section><div style="display:flex;justify-content:center;align-items:center;width:100%;min-height:250px;margin:16px auto;overflow:hidden;text-align:center;"><script>atOptions={"key":"7d01b369f0ee6bdadb75c01ffbbb74b1","format":"iframe","height":250,"width":300,"params":{}};<\/script><script data-cfasync="false" src="https://bicea.org/22/7d01b369f0ee6bdadb75c01ffbbb74b1"><\/script></div><div class="footer">SECURE ACCESS GATEWAY</div></main>\n<script>\n';
+    html += '</section><div style="display:flex;justify-content:center;align-items:center;width:100%;min-height:250px;margin:16px auto;overflow:hidden;text-align:center;"><script>atOptions={"key":"7d01b369f0ee6bdadb75c01ffbbb74b1","format":"iframe","height":250,"width":300,"params":{}};<\/script><script data-cfasync="false" src="https://bicea.org/22/7d01b369f0ee6bdadb75c01ffbbb74b1.js"><\/script></div><div class="footer">SECURE ACCESS GATEWAY</div></main>\n<script>\n';
     html += 'const LINKS=' + JSON.stringify(links) + ';const ENABLE_PASSWORD=' + enablePassword + ';const PASSWORD=' + JSON.stringify(password) + ';const OUTPUT_VAL=' + JSON.stringify(outputValue) + ';const OUTPUT_MODE=' + JSON.stringify(outputMode) + ';const ENABLE_CAPTCHA=' + enableCaptcha + ';const TIMER_SECONDS=' + timerSeconds + ';const ANSWER=' + captchaAnswer + ';const CAPTCHA_STEP=' + (captchaStepNum || 'null') + ';const PASS_STEP=' + (passStepNum || 'null') + ';const KEY_STEP=' + keyStepNum + ';\n';
     html += 'function activate(n){var s=document.getElementById("step"+n),st=document.getElementById("status"+n);if(s)s.classList.add("active");if(st)st.textContent="READY";}\n';
     html += 'function complete(n){var s=document.getElementById("step"+n),st=document.getElementById("status"+n);if(s){s.classList.remove("active");s.classList.add("done");}if(st)st.textContent="DONE";}\n';
