@@ -1,3 +1,4 @@
+
 (function() {
   window.egShowToast = function(msg) {
     // Toast popups disabled by user request
@@ -8,7 +9,18 @@
   var closeBtn = document.getElementById("vg-drawer-close");
   function openDrawer() { drawer.classList.add("open"); overlay.classList.add("active"); }
   function closeDrawer() { drawer.classList.remove("open"); overlay.classList.remove("active"); }
-  if (toggle) toggle.onclick = function(e) { e.stopPropagation(); drawer.classList.contains("open") ? closeDrawer() : openDrawer(); };
+  if (toggle) toggle.onclick = function(e) {
+    e.stopPropagation();
+    // Full Preview open ho to pehle home pe laao
+    try {
+      var fp = document.getElementById("fullPreviewModal");
+      if (fp && fp.classList.contains("open") && typeof window.closeFullPreviewModal === "function") {
+        window.closeFullPreviewModal();
+        return;
+      }
+    } catch (err) {}
+    drawer.classList.contains("open") ? closeDrawer() : openDrawer();
+  };
   if (closeBtn) closeBtn.onclick = closeDrawer;
   if (overlay) overlay.onclick = closeDrawer;
   document.getElementById("vg-menu-history").onclick = function(e) { e.preventDefault(); closeDrawer(); document.getElementById("historySectionBox").scrollIntoView({ behavior: "smooth" }); };
@@ -60,10 +72,24 @@
     resize(); window.addEventListener("resize", resize);
     var bs = [];
     for (var i = 0; i < 16; i++) bs.push({ x: Math.random()*c.width, y: Math.random()*c.height, r: Math.random()*3+2, s: Math.random()*0.3+0.1 });
-    (function loop() {
-      requestAnimationFrame(loop); ctx.clearRect(0, 0, c.width, c.height);
-      bs.forEach(function(b) { b.y -= b.s; if (b.y < 0) { b.y = c.height; b.x = Math.random()*c.width; } ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI*2); ctx.fillStyle = "rgba(255,255,255,0.16)"; ctx.fill(); });
-    })();
+    var bubbleStarted = false;
+    function startBubbles() {
+      if (bubbleStarted) return;
+      bubbleStarted = true;
+      (function loop() {
+        requestAnimationFrame(loop); ctx.clearRect(0, 0, c.width, c.height);
+        bs.forEach(function(b) { b.y -= b.s; if (b.y < 0) { b.y = c.height; b.x = Math.random()*c.width; } ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI*2); ctx.fillStyle = "rgba(255,255,255,0.16)"; ctx.fill(); });
+      })();
+    }
+    // start only after page is fully shown
+    if (document.body.classList.contains("vg-ready")) startBubbles();
+    else {
+      var obs = new MutationObserver(function() {
+        if (document.body.classList.contains("vg-ready")) { obs.disconnect(); startBubbles(); }
+      });
+      obs.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+      setTimeout(startBubbles, 500);
+    }
   }
 
   var HISTORY_KEY = "israr_homepage_history_v8";
@@ -213,10 +239,6 @@
   applyArticleLang(localStorage.getItem("gw_article_lang") || "roman");
 })();
 
-
-// script 2
-
-
 document.addEventListener('DOMContentLoaded', () => {
   window.handleTimerPresetChange = function() {
     const val = document.getElementById("timerPresetSelect").value;
@@ -327,7 +349,10 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.disabled = true;
     if (btnText) btnText.style.display = "none";
     if (numEl) numEl.textContent = "1";
-    if (loader) loader.classList.add("active");
+    if (loader) {
+      loader.style.display = "";
+      loader.classList.add("active");
+    }
 
     const duration = 2000;
     const t0 = performance.now();
@@ -338,36 +363,127 @@ document.addEventListener('DOMContentLoaded', () => {
       if (elapsed >= duration) {
         clearInterval(iv);
         if (numEl) numEl.textContent = "99";
-        const code = createGatewayCode(links, enablePassword, password, outputValue, outputMode, enableCaptcha, timerSeconds);
-        document.getElementById("generatedCode").value = code;
-        document.getElementById("previewFrame").srcdoc = code;
-        document.getElementById("result").classList.add("show");
-        showCode();
-        saveToHistory({ links, enablePassword, password, outputValue, outputMode, enableCaptcha, timerSeconds }, code);
-        msg.textContent = "Gateway generated & saved to History!";
-        if (loader) loader.classList.remove("active");
-        if (btnText) btnText.style.display = "inline";
-        btn.disabled = false;
+        try {
+          const code = createGatewayCode(links, enablePassword, password, outputValue, outputMode, enableCaptcha, timerSeconds);
+          document.getElementById("generatedCode").value = code;
+          document.getElementById("previewFrame").srcdoc = code;
+          document.getElementById("result").classList.add("show");
+          showCode();
+          saveToHistory({ links, enablePassword, password, outputValue, outputMode, enableCaptcha, timerSeconds }, code);
+          msg.textContent = "Gateway generated & saved to History!";
+        } catch (err) {
+          console.error(err);
+          msg.textContent = "Generate error: " + (err && err.message ? err.message : "failed");
+        } finally {
+          // Always hide spinner after count completes
+          if (loader) {
+            loader.classList.remove("active");
+            loader.style.display = "none";
+          }
+          if (numEl) numEl.textContent = "1";
+          if (btnText) btnText.style.display = "inline";
+          btn.disabled = false;
+          // reset loader display for next run
+          setTimeout(function() {
+            if (loader) loader.style.display = "";
+          }, 50);
+        }
       }
     }, 20);
   };
   function saveToHistory(configObj, code) {
-    let history = [];
-    try { history = JSON.parse(localStorage.getItem("israr_homepage_history_v8")) || []; } catch(e) {}
-    const now = new Date();
-    const dateStr = now.toLocaleDateString() + " " + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    history.unshift({ config: configObj, code: code, summary: configObj.links.map(l => l.platform).join(" -> "), date: dateStr, views: 0 });
-    if (history.length > 200) history = history.slice(0, 200);
-    localStorage.setItem("israr_homepage_history_v8", JSON.stringify(history));
-    renderHistoryList();
+    try {
+      let history = [];
+      try { history = JSON.parse(localStorage.getItem("israr_homepage_history_v8")) || []; } catch(e) { history = []; }
+      if (!Array.isArray(history)) history = [];
+      const now = new Date();
+      const dateStr = now.toLocaleDateString() + " " + now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const summary = (configObj.links || []).map(function(l) { return l.platform || l.key || "Link"; }).join(" -> ") || "Gateway";
+      const codeStr = String(code || "");
+      const linesN = codeStr ? codeStr.split(/\r?\n/).length : 0;
+      const wordsN = codeStr.trim() ? codeStr.trim().split(/\s+/).length : 0;
+      const charsN = codeStr.length;
+      const entry = {
+        config: configObj,
+        code: code || "",
+        summary: summary,
+        date: dateStr,
+        views: 0,
+        lines: linesN,
+        words: wordsN,
+        chars: charsN,
+        id: "gw_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8)
+      };
+      history.unshift(entry);
+      if (history.length > 80) history = history.slice(0, 80);
+
+      function tryWrite(arr) {
+        localStorage.setItem("israr_homepage_history_v8", JSON.stringify(arr));
+      }
+      try {
+        tryWrite(history);
+      } catch (quotaErr) {
+        // Quota full: drop full HTML code, keep config only (regenerable)
+        history = history.map(function(h, i) {
+          return {
+            config: h.config,
+            code: "",
+            summary: h.summary,
+            date: h.date,
+            views: h.views || 0,
+            lines: h.lines || 0,
+            words: h.words || 0,
+            chars: h.chars || 0,
+            id: h.id
+          };
+        });
+        // trim further until write succeeds
+        while (history.length > 5) {
+          try { tryWrite(history); break; } catch (e2) { history.pop(); }
+        }
+        try { tryWrite(history); } catch (e3) {
+          // last resort: only newest item without code
+          tryWrite([{ config: configObj, code: "", summary: summary, date: dateStr, views: 0, id: entry.id }]);
+        }
+      }
+      if (typeof window.renderHistoryList === "function") {
+        window.renderHistoryList();
+      } else if (typeof renderHistoryList === "function") {
+        renderHistoryList();
+      }
+    } catch (err) {
+      console.error("saveToHistory failed", err);
+      try {
+        // emergency minimal save so UI never stays empty after generate
+        var emCode = String(code || "");
+        var emergency = [{
+          config: configObj,
+          code: "",
+          summary: (configObj.links || []).map(function(l){return l.platform||"Link";}).join(" -> ") || "Gateway",
+          date: new Date().toLocaleString(),
+          views: 0,
+          lines: emCode ? emCode.split(/\r?\n/).length : 0,
+          words: emCode.trim() ? emCode.trim().split(/\s+/).length : 0,
+          chars: emCode.length,
+          id: "gw_em_" + Date.now()
+        }];
+        localStorage.setItem("israr_homepage_history_v8", JSON.stringify(emergency));
+        if (typeof window.renderHistoryList === "function") window.renderHistoryList();
+      } catch (e4) {}
+    }
   }
   window.renderHistoryList = function() {
     const container = document.getElementById("historyListContainer");
-    const q = (document.getElementById("gatewayHistorySearch").value || "").toLowerCase().trim();
+    if (!container) return;
+    const searchEl = document.getElementById("gatewayHistorySearch");
+    const q = ((searchEl && searchEl.value) || "").toLowerCase().trim();
     let history = [];
-    try { history = JSON.parse(localStorage.getItem("israr_homepage_history_v8")) || []; } catch(e) {}
-    document.getElementById("historyCounter").textContent = "(" + history.length + ")";
-    document.getElementById("totalGenerationsCount").textContent = "Total Gateways Generated: " + history.length;
+    try { history = JSON.parse(localStorage.getItem("israr_homepage_history_v8")) || []; } catch(e) { history = []; }
+    if (!Array.isArray(history)) history = [];
+    const counter = document.getElementById("historyCounter");
+    const totalEl = document.getElementById("totalGenerationsCount");
+    if (counter) counter.textContent = "(" + history.length + ")";
+    if (totalEl) totalEl.textContent = "Total Gateways Generated: " + history.length;
     if (!history.length) { container.innerHTML = '<div style="text-align:center;color:var(--muted);padding:12px;font-size:12px;">No saved history yet.</div>'; return; }
     container.innerHTML = "";
     history.forEach(function(item, index) {
@@ -375,12 +491,45 @@ document.addEventListener('DOMContentLoaded', () => {
       if (q && txt.indexOf(q) === -1) return;
       const card = document.createElement("div"); card.className = "history-item-card";
       const linkCount = (item.config && Array.isArray(item.config.links)) ? item.config.links.length : 0;
-      const codeStr = String(item.code || "");
-      const lineCount = codeStr ? codeStr.split(/\r?\n/).length : 0;
-      const wordCount = codeStr.trim() ? codeStr.trim().split(/\s+/).length : 0;
+      let codeStr = String(item.code || "");
+      let lineCount = item.lines || 0, wordCount = item.words || 0, charCount = item.chars || 0;
+      if (codeStr) {
+        lineCount = codeStr.split(/\r?\n/).length;
+        wordCount = codeStr.trim() ? codeStr.trim().split(/\s+/).length : 0;
+        charCount = codeStr.length;
+      } else if ((!lineCount && !wordCount && !charCount) && item.config && Array.isArray(item.config.links) && item.config.links.length && typeof createGatewayCode === "function") {
+        try {
+          var cfg = item.config;
+          codeStr = createGatewayCode(
+            cfg.links || [],
+            !!cfg.enablePassword,
+            cfg.password || "",
+            cfg.outputValue || "",
+            cfg.outputMode || "key",
+            !!cfg.enableCaptcha,
+            cfg.timerSeconds || 10
+          ) || "";
+          if (codeStr) {
+            lineCount = codeStr.split(/\r?\n/).length;
+            wordCount = codeStr.trim() ? codeStr.trim().split(/\s+/).length : 0;
+            charCount = codeStr.length;
+            // persist healed metrics back into history
+            try {
+              item.lines = lineCount; item.words = wordCount; item.chars = charCount;
+              var histFix = JSON.parse(localStorage.getItem("israr_homepage_history_v8") || "[]");
+              if (Array.isArray(histFix) && histFix[index]) {
+                histFix[index].lines = lineCount;
+                histFix[index].words = wordCount;
+                histFix[index].chars = charCount;
+                localStorage.setItem("israr_homepage_history_v8", JSON.stringify(histFix));
+              }
+            } catch (eHeal) {}
+          }
+        } catch (eRegen) {}
+      }
       card.innerHTML =
         '<div class="history-item-top"><span>Social link (' + linkCount + ')</span><span>Views: (' + (item.views || 0) + ') · ' + item.date + '</span></div>' +
-        '<div class="history-item-meta-sub"><span>Lines: ' + lineCount + '</span><span>Words: ' + wordCount + '</span></div>' +
+        '<div class="history-item-meta-sub"><span>Lines: ' + lineCount + '</span><span>Words: ' + wordCount + '</span><span>Chars: ' + charCount + '</span></div>' +
         '<div class="history-item-buttons" onclick="event.stopPropagation()">' +
           '<button type="button" class="h-btn" onclick="downloadHistoryHtml(' + index + ')">Load</button>' +
           '<button type="button" class="h-btn" onclick="copyHistoryUrl(' + index + ')">URL Copy</button>' +
@@ -526,15 +675,56 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.removeChild(a);
     setTimeout(function() { try { URL.revokeObjectURL(url); } catch (e) {} }, 2500);
   };
+  window.showVgConfirm = function(title, message, onConfirm) {
+    var overlay = document.getElementById("vgConfirmOverlay");
+    var titleEl = document.getElementById("vgConfirmTitle");
+    var msgEl = document.getElementById("vgConfirmMessage");
+    var okBtn = document.getElementById("vgConfirmOk");
+    var cancelBtn = document.getElementById("vgConfirmCancel");
+    if (!overlay || !okBtn || !cancelBtn) {
+      if (window.confirm(message || title)) { if (typeof onConfirm === "function") onConfirm(); }
+      return;
+    }
+    if (titleEl) titleEl.textContent = title || "Confirm";
+    if (msgEl) msgEl.textContent = message || "Are you sure?";
+    overlay.classList.add("open");
+    function close() {
+      overlay.classList.remove("open");
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      overlay.onclick = null;
+    }
+    cancelBtn.onclick = function(e) { e.stopPropagation(); close(); };
+    okBtn.onclick = function(e) {
+      e.stopPropagation();
+      close();
+      if (typeof onConfirm === "function") onConfirm();
+    };
+    overlay.onclick = function(e) {
+      if (e.target === overlay) close();
+    };
+  };
   window.clearHistory = function() {
-    let hist = JSON.parse(localStorage.getItem("israr_homepage_history_v8") || "[]");
-    if (!hist.length) return;
-    let trash = JSON.parse(localStorage.getItem("israr_gateway_trash_v1") || "[]");
-    hist.forEach(h => { h.deletedAt = Date.now(); trash.unshift(h); });
-    localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash));
-    localStorage.removeItem("israr_homepage_history_v8");
-    renderHistoryList();
-    window.egShowToast("All history moved to Recovery!");
+    var hist = [];
+    try { hist = JSON.parse(localStorage.getItem("israr_homepage_history_v8") || "[]"); } catch(e) { hist = []; }
+    if (!Array.isArray(hist) || !hist.length) {
+      if (window.egShowToast) window.egShowToast("History already empty!");
+      return;
+    }
+    window.showVgConfirm(
+      "All Delete Confirm",
+      "Saari history (" + hist.length + " items) 30-day Recovery Trash Bin me chali jayegi. Confirm karein?",
+      function() {
+        var trash = [];
+        try { trash = JSON.parse(localStorage.getItem("israr_gateway_trash_v1") || "[]"); } catch(e) { trash = []; }
+        if (!Array.isArray(trash)) trash = [];
+        hist.forEach(function(h) { h.deletedAt = Date.now(); trash.unshift(h); });
+        localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash));
+        localStorage.removeItem("israr_homepage_history_v8");
+        if (typeof window.renderHistoryList === "function") window.renderHistoryList();
+        if (window.egShowToast) window.egShowToast("All history moved to Recovery!");
+      }
+    );
   };
   window.getShareableLink = function() {
     const links = collectLinks();
@@ -582,6 +772,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById("codeTab").classList.remove("active");
     document.getElementById("previewTab").classList.add("active");
   };
+  var vgFullPreviewActive = false;
   window.openFullPreviewPage = function() {
     let code = document.getElementById("generatedCode").value;
     if (!code) {
@@ -601,13 +792,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const frame = document.getElementById("fullPreviewFrame");
     if (frame) frame.srcdoc = code;
     if (modal) modal.classList.add("open");
+    if (!vgFullPreviewActive) {
+      vgFullPreviewActive = true;
+      try { history.pushState({ vgFullPreview: true }, ""); } catch (e) {}
+    }
   };
-  window.closeFullPreviewModal = function() {
+  window.closeFullPreviewModal = function(fromPopstate) {
     const modal = document.getElementById("fullPreviewModal");
     const frame = document.getElementById("fullPreviewFrame");
     if (modal) modal.classList.remove("open");
     if (frame) frame.srcdoc = "";
+    if (vgFullPreviewActive) {
+      vgFullPreviewActive = false;
+      if (!fromPopstate) {
+        try {
+          if (history.state && history.state.vgFullPreview) history.back();
+        } catch (e) {}
+      }
+    }
   };
+  window.addEventListener("popstate", function() {
+    if (vgFullPreviewActive) {
+      window.closeFullPreviewModal(true);
+    }
+  });
   window.copyCode = async function() { const code = document.getElementById("generatedCode").value; if (code) { await navigator.clipboard.writeText(code); window.egShowToast("Code copied!"); } };
 
   function checkAndRenderSharedGateway() {
@@ -660,7 +868,7 @@ document.addEventListener('DOMContentLoaded', () => {
     html += '*{margin:0;padding:0;box-sizing:border-box;}\n:root{--bg:#03050b;--cyan:#42e8ff;--purple:#8c6cff;--green:#4ce3a8;--red:#ff647c;--text:#f5f8ff;--muted:#7f8ca3;}\nhtml{scroll-behavior:smooth;}\nbody{min-height:100vh;font-family:Inter,Arial,sans-serif;color:var(--text);background:radial-gradient(circle at 10% 0%,rgba(45,210,255,.12),transparent 28%),radial-gradient(circle at 90% 10%,rgba(125,76,255,.14),transparent 30%),#03050b;overflow-x:hidden;}\n';
     html += '.header{position:sticky;top:0;z-index:50;height:68px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;background:rgba(3,7,15,.85);border-bottom:1px solid rgba(255,255,255,.07);backdrop-filter:blur(20px);}\n';
     html += '.brand{display:flex;align-items:center;gap:10px;color:#bdf6ff;font-size:11px;font-weight:800;letter-spacing:2px;}\n';
-    html += '.brand-dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan);animation:dotBlink 1.6s ease-in-out infinite;}\n@keyframes dotBlink{0%,100%{opacity:1;transform:scale(1);box-shadow:0 0 12px var(--cyan),0 0 22px rgba(66,232,255,.55);}50%{opacity:.25;transform:scale(.72);box-shadow:0 0 2px var(--cyan);}}\n';
+    html += '.brand-dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan);animation:brandPulse 1.35s ease-in-out infinite;}\n@keyframes brandPulse{0%,100%{opacity:1;transform:scale(1);box-shadow:0 0 12px var(--cyan);}50%{opacity:0.2;transform:scale(0.75);box-shadow:0 0 2px var(--cyan);}}\n';
     html += '.admin{color:#65738a;font-size:9px;font-weight:700;letter-spacing:1px;}\n';
     html += '.wrapper{width:min(680px,100%);margin:auto;padding:36px 14px 56px;}\n';
     html += '.hero{text-align:center;padding-bottom:24px;}\n';
@@ -670,7 +878,7 @@ document.addEventListener('DOMContentLoaded', () => {
     html += '.panel{padding:12px;border-radius:26px;background:rgba(16,25,43,.92);border:1px solid rgba(255,255,255,.09);}\n';
     html += '.step{position:relative;padding:20px;margin-bottom:11px;border-radius:20px;background:rgba(11,20,35,.88);border:1px solid rgba(255,255,255,.07);opacity:0.42;transition:.3s;}\n';
     html += '.step:last-child{margin-bottom:0;}\n.step.active{opacity:1;border-color:rgba(66,218,255,.38);}\n.step.done{opacity:0.92;border-color:rgba(76,227,168,.32);}\n';
-    html += '.head{display:flex;align-items:center;justify-content:space-between;}\n.num{color:#5be4ff;font-size:10px;font-weight:800;letter-spacing:2px;}\n';
+    html += '.head{display:flex;align-items:center;justify-content:space-between;}\n.num{color:#5be4ff;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;}\n';
     html += '.status{padding:4px 9px;border-radius:20px;font-size:8px;font-weight:800;letter-spacing:1.2px;background:rgba(255,255,255,.04);color:#7f8ca3;}\n';
     html += '.active .status{color:#59dcff;background:rgba(65,220,255,.12);}\n.done .status{color:#5ce5ae;background:rgba(76,227,168,.12);}\n';
     html += 'h2{margin-top:12px;font-size:17px;}\n.desc{margin:6px 0 14px;color:#8fa0ba;font-size:11.5px;line-height:1.6;}\n';
@@ -685,23 +893,24 @@ document.addEventListener('DOMContentLoaded', () => {
     html += '.copy-btn{margin-top:10px;background:linear-gradient(110deg,#4ce3a8,#1ecb88);color:#02110c;padding:12px;border-radius:12px;display:block;text-align:center;text-decoration:none;font-weight:800;}\n';
     html += '.footer{margin-top:20px;text-align:center;color:#4a5568;font-size:10px;letter-spacing:1px;}\n</style>\n</head>\n<body>\n';
     html += '<header class="header"><div class="brand"><span class="brand-dot"></span>SECURE ACCESS</div><div class="admin">GATEWAY PREVIEW</div></header>\n';
-    html += '<main class="wrapper"><section class="hero"><div class="badge">VERIFICATION REQUIRED</div><h1>Access Gateway</h1><p>Complete the verification steps below to unlock your access key or file.</p><div style="display:flex;justify-content:center;align-items:center;width:100%;min-height:50px;margin:12px auto;overflow:hidden;text-align:center;"><script>atOptions={"key":"8ce9b8865116f6e66e7fd1eb8048bcd6","format":"iframe","height":50,"width":320,"params":{}};<\/script><script data-cfasync="false" src="https://bicea.org/22/8ce9b8865116f6e66e7fd1eb8048bcd6.js"><\/script></div></section><section class="panel">\n';
+    html += '<main class="wrapper"><section class="hero"><div class="badge">VERIFICATION REQUIRED</div><h1>Access Gateway</h1><p>Complete the verification steps below to unlock your access key or file.</p></section><section class="panel">\n';
+    html += '<div style="width:320px;height:50px;margin:0 auto 11px;text-align:center;overflow:hidden;"><script>atOptions={"key":"8ce9b8865116f6e66e7fd1eb8048bcd6","format":"iframe","height":50,"width":320,"params":{}};<\/script><script src="https://www.highperformanceformat.com/8ce9b8865116f6e66e7fd1eb8048bcd6/invoke.js"><\/script></div>\n';
 
     links.forEach(function(item, idx){
       const sNum = idx + 1;
       const isFirst = (idx === 0);
-      html += '<div class="step ' + (isFirst ? 'active' : '') + '" id="step' + sNum + '"><div class="head"><span class="num">' + pad(sNum) + '</span><span class="status" id="status' + sNum + '">' + (isFirst ? 'READY' : 'LOCKED') + '</span></div><h2>' + item.platform + '</h2><p class="desc">' + item.desc + '</p><button type="button" id="btn' + sNum + '" ' + (isFirst ? '' : 'disabled') + ' onclick="startSocialStep(' + sNum + ')">' + item.btn + '</button><div id="timer' + sNum + '" class="timer-box"><div style="font-size:9px;letter-spacing:1px;">VERIFICATION IN PROGRESS</div><div class="timer" id="count' + sNum + '">' + timerSeconds + '</div><div class="progress"><div class="progress-bar" id="progress' + sNum + '"></div></div></div><div class="msg" id="msg' + sNum + '"></div></div>\n';
+      html += '<div class="step ' + (isFirst ? 'active' : '') + '" id="step' + sNum + '"><div class="head"><span class="num">Step ' + sNum + '</span><span class="status" id="status' + sNum + '">' + (isFirst ? 'READY' : 'LOCKED') + '</span></div><h2>' + item.platform + '</h2><p class="desc">' + item.desc + '</p><button type="button" id="btn' + sNum + '" ' + (isFirst ? '' : 'disabled') + ' onclick="startSocialStep(' + sNum + ')">' + item.btn + '</button><div id="timer' + sNum + '" class="timer-box"><div style="font-size:9px;letter-spacing:1px;">VERIFICATION IN PROGRESS</div><div class="timer" id="count' + sNum + '">' + timerSeconds + '</div><div class="progress"><div class="progress-bar" id="progress' + sNum + '"></div></div></div><div class="msg" id="msg' + sNum + '"></div></div>\n';
     });
 
     if (enableCaptcha) {
-      html += '<div class="step" id="step' + captchaStepNum + '"><div class="head"><span class="num">' + pad(captchaStepNum) + '</span><span class="status" id="status' + captchaStepNum + '">LOCKED</span></div><h2>Final Captcha</h2><p class="desc">Confirm that you are not a robot.</p><div class="captcha"><b>' + n1 + '</b><span>' + chosenOp + '</span><b>' + n2 + '</b><span>= ?</span></div><input id="captchaInput" type="number" placeholder="Enter answer" disabled><button type="button" id="captchaBtn" disabled onclick="verifyCaptcha()">Verify Captcha</button><div class="msg" id="msg' + captchaStepNum + '"></div></div>\n';
+      html += '<div class="step" id="step' + captchaStepNum + '"><div class="head"><span class="num">Step ' + captchaStepNum + '</span><span class="status" id="status' + captchaStepNum + '">LOCKED</span></div><h2>Final Captcha</h2><p class="desc">Confirm that you are not a robot.</p><div class="captcha"><b>' + n1 + '</b><span>' + chosenOp + '</span><b>' + n2 + '</b><span>= ?</span></div><input id="captchaInput" type="number" placeholder="Enter answer" disabled><button type="button" id="captchaBtn" disabled onclick="verifyCaptcha()">Verify Captcha</button><div class="msg" id="msg' + captchaStepNum + '"></div></div>\n';
     }
     if (enablePassword) {
-      html += '<div class="step" id="step' + passStepNum + '"><div class="head"><span class="num">' + pad(passStepNum) + '</span><span class="status" id="status' + passStepNum + '">LOCKED</span></div><h2>Verification Password</h2><p class="desc">Enter the password provided by the administrator.</p><input id="passwordInput" type="password" placeholder="Enter verification password" disabled><button type="button" id="passwordBtn" disabled onclick="verifyPassword()">Verify Password</button><div class="msg" id="msg' + passStepNum + '"></div></div>\n';
+      html += '<div class="step" id="step' + passStepNum + '"><div class="head"><span class="num">Step ' + passStepNum + '</span><span class="status" id="status' + passStepNum + '">LOCKED</span></div><h2>Verification Password</h2><p class="desc">Enter the password provided by the administrator.</p><input id="passwordInput" type="password" placeholder="Enter verification password" disabled><button type="button" id="passwordBtn" disabled onclick="verifyPassword()">Verify Password</button><div class="msg" id="msg' + passStepNum + '"></div></div>\n';
     }
 
-    html += '<div class="step" id="step' + keyStepNum + '"><div class="head"><span class="num">' + pad(keyStepNum) + '</span><span class="status" id="status' + keyStepNum + '">LOCKED</span></div><h2>' + (outputMode === 'url' ? 'Download File' : 'Your Access Key') + '</h2><p class="desc">' + (outputMode === 'url' ? 'Your file download link is locked until verification completes.' : 'Your access key is locked until verification completes.') + '</p><div id="keyBox"><div style="font-size:11px;color:#64748a;text-align:center;padding:10px;">Complete previous steps to unlock.</div></div></div>\n';
-    html += '</section><div style="display:flex;justify-content:center;align-items:center;width:100%;min-height:250px;margin:16px auto;overflow:hidden;text-align:center;"><script>atOptions={"key":"7d01b369f0ee6bdadb75c01ffbbb74b1","format":"iframe","height":250,"width":300,"params":{}};<\/script><script data-cfasync="false" src="https://bicea.org/22/7d01b369f0ee6bdadb75c01ffbbb74b1.js"><\/script></div><div class="footer">SECURE ACCESS GATEWAY</div></main>\n<script>\n';
+    html += '<div class="step" id="step' + keyStepNum + '"><div class="head"><span class="num">Step ' + keyStepNum + '</span><span class="status" id="status' + keyStepNum + '">LOCKED</span></div><h2>' + (outputMode === 'url' ? 'Download File' : 'Your Access Key') + '</h2><p class="desc">' + (outputMode === 'url' ? 'Your file download link is locked until verification completes.' : 'Your access key is locked until verification completes.') + '</p><div id="keyBox"><div style="font-size:11px;color:#64748a;text-align:center;padding:10px;">Complete previous steps to unlock.</div></div></div>\n';
+html += '</section><div style="width:100%;max-width:640px;margin:14px auto 0;text-align:center;overflow:hidden;"><script async fetchpriority="high" data-cfasync="false" src="https://bicea.org/21/a5d51eb62d72c8ca2ec0119ea8408b7c"><\/script><div id="container-a5d51eb62d72c8ca2ec0119ea8408b7c"></div></div><div class="footer">SECURE ACCESS GATEWAY</div></main>\n<script>\n';
     html += 'const LINKS=' + JSON.stringify(links) + ';const ENABLE_PASSWORD=' + enablePassword + ';const PASSWORD=' + JSON.stringify(password) + ';const OUTPUT_VAL=' + JSON.stringify(outputValue) + ';const OUTPUT_MODE=' + JSON.stringify(outputMode) + ';const ENABLE_CAPTCHA=' + enableCaptcha + ';const TIMER_SECONDS=' + timerSeconds + ';const ANSWER=' + captchaAnswer + ';const CAPTCHA_STEP=' + (captchaStepNum || 'null') + ';const PASS_STEP=' + (passStepNum || 'null') + ';const KEY_STEP=' + keyStepNum + ';\n';
     html += 'function activate(n){var s=document.getElementById("step"+n),st=document.getElementById("status"+n);if(s)s.classList.add("active");if(st)st.textContent="READY";}\n';
     html += 'function complete(n){var s=document.getElementById("step"+n),st=document.getElementById("status"+n);if(s){s.classList.remove("active");s.classList.add("done");}if(st)st.textContent="DONE";}\n';
@@ -726,8 +935,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (!document.querySelectorAll("#dynamicSocialList .url-card").length) {
     addSelectedPlatform("youtube");
-    addSelectedPlatform("youtube_watch");
     addSelectedPlatform("telegram");
   }
+  // password default ON already in HTML; keep box visible
+  try { togglePasswordBox(); } catch (e) {}
   renderHistoryList();
 });
