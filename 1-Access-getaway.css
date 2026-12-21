@@ -1,4 +1,20 @@
 
+/* Instant first paint – no half-loaded flash */
+html {
+  background: #0a0a1a !important;
+  color: #fff;
+}
+html.vg-ready body,
+body.vg-ready {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+body {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.18s ease;
+  background: #0a0a1a !important;
+}
 :root {
   --bg: #0a0a1a;
   --panel-bg: linear-gradient(145deg, #171738, #0a0a1a);
@@ -34,9 +50,12 @@ html, body {
   overflow-x: hidden; transition: background 0.3s ease, color 0.3s ease;
 }
 #bubble { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
-.bst-main-container { width: 100%; max-width: 1160px; margin: 0 auto; padding: 4px; position: relative; z-index: 2; }
-.bst-panel { width: 100%; border: 1px solid var(--border); border-radius: 17px; background: var(--panel-bg); box-shadow: 0 10px 35px rgba(0, 0, 0, 0.28); overflow: hidden; }
-.bst-panel-header { position: relative; overflow: hidden; padding: 15px 52px; min-height: 66px; text-align: center; color: #fff; background: var(--header-bg); }
+.bst-main-container { width: 100%; max-width: 1160px; margin: 0 auto; padding: 0; position: relative; z-index: 2; }
+@media (min-width: 600px) {
+  .bst-main-container { padding: 4px; }
+}
+.bst-panel { width: 100%; max-width: 100%; border: 1px solid var(--border); border-radius: 14px; background: var(--panel-bg); box-shadow: 0 10px 35px rgba(0, 0, 0, 0.28); overflow: hidden; }
+.bst-panel-header { position: relative; overflow: hidden; padding: 15px 52px; min-height: 66px; width: 100%; text-align: center; color: #fff; background: var(--header-bg); border-radius: 0; }
 body.light-mode .bst-panel-header { color: #1a202c; }
 body.light-mode .bst-panel-header p { color: #334155; }
 .vg-header-bubbles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -458,3 +477,37 @@ body.light-mode .history-item-meta-sub { color: #64748b; }
   border: 0;
   background: #03050b;
 }
+
+
+/* Themed Confirm Modal */
+#vgConfirmOverlay {
+  display: none; position: fixed; inset: 0; z-index: 10000050;
+  background: rgba(0,0,0,0.65); align-items: center; justify-content: center;
+  padding: 16px;
+}
+#vgConfirmOverlay.open { display: flex; }
+.vg-confirm-box {
+  width: min(360px, 100%); border-radius: 14px; border: 1px solid var(--border);
+  background: var(--card-bg); box-shadow: 0 16px 48px rgba(0,0,0,0.45);
+  overflow: hidden; color: var(--text);
+}
+.vg-confirm-head {
+  padding: 14px 16px; font-size: 14px; font-weight: 800;
+  background: var(--header-bg); color: #fff;
+}
+body.light-mode .vg-confirm-head { color: #1a202c; }
+.vg-confirm-body {
+  padding: 16px; font-size: 13px; line-height: 1.6; color: var(--muted);
+}
+.vg-confirm-actions {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 16px 16px;
+}
+.vg-confirm-btn {
+  height: 38px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--btn-bg); color: var(--text); font-size: 12px; font-weight: 800; cursor: pointer;
+}
+.vg-confirm-btn.danger {
+  background: linear-gradient(120deg, #ff5e00, #ffad33); color: #fff; border-color: transparent;
+}
+.vg-confirm-btn:hover { filter: brightness(1.08); }
+
