@@ -7,8 +7,28 @@
   var drawer = document.getElementById("vg-drawer");
   var overlay = document.getElementById("vg-overlay");
   var closeBtn = document.getElementById("vg-drawer-close");
-  function openDrawer() { drawer.classList.add("open"); overlay.classList.add("active"); }
-  function closeDrawer() { drawer.classList.remove("open"); overlay.classList.remove("active"); }
+  var vgDrawerActive = false;
+  function openDrawer() {
+    drawer.classList.add("open");
+    overlay.classList.add("active");
+    if (!vgDrawerActive) {
+      vgDrawerActive = true;
+      try { history.pushState({ vgDrawer: true }, ""); } catch (e) {}
+    }
+  }
+  function closeDrawer(fromPopstate) {
+    drawer.classList.remove("open");
+    overlay.classList.remove("active");
+    if (vgDrawerActive) {
+      vgDrawerActive = false;
+      if (!fromPopstate) {
+        try {
+          if (history.state && history.state.vgDrawer) history.back();
+        } catch (e) {}
+      }
+    }
+  }
+  window.closeDrawer = closeDrawer;
   if (toggle) toggle.onclick = function(e) {
     e.stopPropagation();
     // Full Preview open ho to pehle home pe laao
@@ -23,9 +43,9 @@
   };
   if (closeBtn) closeBtn.onclick = closeDrawer;
   if (overlay) overlay.onclick = closeDrawer;
-  document.getElementById("vg-menu-history").onclick = function(e) { e.preventDefault(); closeDrawer(); document.getElementById("historySectionBox").scrollIntoView({ behavior: "smooth" }); };
-  document.getElementById("vg-menu-recovery").onclick = function(e) { e.preventDefault(); closeDrawer(); openRecoveryFullPage(); };
-  document.getElementById("vg-menu-backup").onclick = function(e) { e.preventDefault(); closeDrawer(); openBackupFullPage(); };
+  document.getElementById("vg-menu-history").onclick = function(e) { e.preventDefault(); closeDrawer(false); document.getElementById("historySectionBox").scrollIntoView({ behavior: "smooth" }); };
+  document.getElementById("vg-menu-recovery").onclick = function(e) { e.preventDefault(); closeDrawer(true); openRecoveryFullPage(true); };
+  document.getElementById("vg-menu-backup").onclick = function(e) { e.preventDefault(); closeDrawer(true); openBackupFullPage(true); };
 
   var THEMES = [
     { accent: "#a5b4fc", border: "rgba(99,102,241,0.38)", bg: "#0a0a1a", panel: "linear-gradient(145deg,#171738,#0a0a1a)", card: "linear-gradient(145deg,#252554,#0f0f26)", btn: "linear-gradient(135deg,#343473,#151536)", header: "linear-gradient(115deg,#4f46e5,#6366f1,#a5b4fc)", footer: "linear-gradient(135deg,#0a0a1a,#171738)", lightLink: "#4f46e5" },
@@ -101,8 +121,42 @@
     try { return (JSON.parse(localStorage.getItem(TRASH_KEY)) || []).filter(function(x) { return now - (x.deletedAt || now) < limit; }); } catch(e) { return []; }
   }
   function setTrash(arr) { localStorage.setItem(TRASH_KEY, JSON.stringify(arr)); }
-  window.closeSubPage = function() { document.getElementById("subPageView").style.display = "none"; renderHistoryList(); };
-  window.openRecoveryFullPage = function() {
+  var vgSubPageActive = false;
+  function pushSubPageState(replaceExisting) {
+    if (!vgSubPageActive) {
+      vgSubPageActive = true;
+      try {
+        if (replaceExisting && history.state && history.state.vgDrawer) {
+          history.replaceState({ vgSubPage: true }, "");
+        } else {
+          history.pushState({ vgSubPage: true }, "");
+        }
+      } catch (e) {}
+    }
+  }
+  window.closeSubPage = function(fromPopstate) {
+    document.getElementById("subPageView").style.display = "none";
+    if (vgSubPageActive) {
+      vgSubPageActive = false;
+      if (!fromPopstate) {
+        try {
+          if (history.state && history.state.vgSubPage) history.back();
+        } catch (e) {}
+      }
+    }
+    renderHistoryList();
+  };
+  window.addEventListener("popstate", function() {
+    if (vgDrawerActive) {
+      closeDrawer(true);
+      return;
+    }
+    if (vgSubPageActive) {
+      window.closeSubPage(true);
+      return;
+    }
+  });
+  window.openRecoveryFullPage = function(fromDrawer) {
     var trash = getTrash();
     document.getElementById("subPageTitle").textContent = "Recovery Trash Bin (30 Days)";
     var actBox = document.getElementById("subPageActionButtons");
@@ -116,6 +170,7 @@
       return '<div class="history-item-card" style="cursor:default;margin-bottom:8px;"><div class="history-item-top"><span>' + (item.summary || "Gateway") + '</span><span>' + (item.date || "") + '</span></div><div style="display:flex;gap:8px;"><button class="h-btn" onclick="restoreGatewayTrash(' + i + ')">Restore</button><button class="h-btn del" onclick="permDeleteGatewayTrash(' + i + ')">Permanent Delete</button></div></div>';
     }).join("") : '<div class="box" style="text-align:center;color:var(--muted);">Recovery Trash Bin khali hai.</div>';
     document.getElementById("subPageView").style.display = "flex";
+    pushSubPageState(!!fromDrawer);
   };
   window.restoreGatewayTrash = function(i) {
     var tr = getTrash();
@@ -221,13 +276,14 @@
       doEmpty();
     }
   };
-  window.openBackupFullPage = function() {
+  window.openBackupFullPage = function(fromDrawer) {
     var hist = getHistory(), defName = "israr-gateway-backup-" + new Date().toISOString().slice(0,10);
     document.getElementById("subPageTitle").textContent = "Backup & Restore Manager";
     document.getElementById("subPageActionButtons").innerHTML = '<button class="sec-btn" onclick="closeSubPage()">Back</button>';
     document.getElementById("subPageContentBody").innerHTML =
       '<div class="box" style="max-width:560px;margin:0 auto;"><p style="margin:0 0 10px;font-size:13px;">Saved Gateways: <strong>' + hist.length + '</strong></p><label class="form-label">Custom Backup File Name</label><div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;"><input type="text" id="gwBackupFileName" value="' + defName + '"><span style="font-weight:700;color:var(--accent,var(--orange-light));">.json</span></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="generate-btn" style="flex:1;" onclick="exportGatewayJsonBackup()">Save JSON Backup</button><label class="sec-btn" style="flex:1;display:inline-flex;align-items:center;justify-content:center;height:46px;">Import JSON File<input type="file" accept=".json,application/json" style="display:none;" onchange="importGatewayJsonBackup(event)"></label></div></div>';
     document.getElementById("subPageView").style.display = "flex";
+    pushSubPageState(!!fromDrawer);
   };
   window.exportGatewayJsonBackup = function() {
     var raw = (document.getElementById("gwBackupFileName").value || "israr-gateway-backup").replace(/\.json$/i, "").replace(/[^a-zA-Z0-9_-]+/g, "-") || "israr-gateway-backup";
@@ -645,36 +701,53 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
   window.deleteHistoryItem = function(index) {
-    try {
-      let hist = [];
-      try { hist = JSON.parse(localStorage.getItem("israr_homepage_history_v8") || "[]"); } catch(e) { hist = []; }
-      if (!Array.isArray(hist)) hist = [];
-      let trash = [];
-      try { trash = JSON.parse(localStorage.getItem("israr_gateway_trash_v1") || "[]"); } catch(e) { trash = []; }
-      if (!Array.isArray(trash)) trash = [];
-      const removed = hist.splice(index, 1)[0];
-      if (removed) {
-        trash.unshift({
-          config: removed.config || null,
-          code: "",
-          summary: removed.summary || "Gateway",
-          date: removed.date || "",
-          views: removed.views || 0,
-          lines: removed.lines || 0,
-          words: removed.words || 0,
-          chars: removed.chars || 0,
-          id: removed.id || ("gw_del_" + Date.now()),
-          deletedAt: Date.now()
-        });
+    let histCheck = [];
+    try { histCheck = JSON.parse(localStorage.getItem("israr_homepage_history_v8") || "[]"); } catch(e) { histCheck = []; }
+    if (!Array.isArray(histCheck) || index < 0 || index >= histCheck.length) return;
+    const targetItem = histCheck[index];
+    const label = (targetItem && targetItem.summary) ? targetItem.summary : "Gateway";
+    function doDelete() {
+      try {
+        let hist = [];
+        try { hist = JSON.parse(localStorage.getItem("israr_homepage_history_v8") || "[]"); } catch(e) { hist = []; }
+        if (!Array.isArray(hist)) hist = [];
+        let trash = [];
+        try { trash = JSON.parse(localStorage.getItem("israr_gateway_trash_v1") || "[]"); } catch(e) { trash = []; }
+        if (!Array.isArray(trash)) trash = [];
+        const removed = hist.splice(index, 1)[0];
+        if (removed) {
+          trash.unshift({
+            config: removed.config || null,
+            code: "",
+            summary: removed.summary || "Gateway",
+            date: removed.date || "",
+            views: removed.views || 0,
+            lines: removed.lines || 0,
+            words: removed.words || 0,
+            chars: removed.chars || 0,
+            id: removed.id || ("gw_del_" + Date.now()),
+            deletedAt: Date.now()
+          });
+        }
+        try { localStorage.setItem("israr_homepage_history_v8", JSON.stringify(hist)); }
+        catch (eH) { try { localStorage.removeItem("israr_homepage_history_v8"); } catch (eH2) {} }
+        try { localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash)); }
+        catch (eT) { /* quota: history already updated */ }
+        if (typeof window.renderHistoryList === "function") window.renderHistoryList();
+        if (window.egShowToast) window.egShowToast("Moved to Recovery Trash Bin!");
+      } catch (err) {
+        console.error(err);
       }
-      try { localStorage.setItem("israr_homepage_history_v8", JSON.stringify(hist)); }
-      catch (eH) { try { localStorage.removeItem("israr_homepage_history_v8"); } catch (eH2) {} }
-      try { localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash)); }
-      catch (eT) { /* quota: history already updated */ }
-      if (typeof window.renderHistoryList === "function") window.renderHistoryList();
-      if (window.egShowToast) window.egShowToast("Moved to Recovery Trash Bin!");
-    } catch (err) {
-      console.error(err);
+    }
+    if (typeof window.showVgConfirm === "function") {
+      window.showVgConfirm(
+        "Delete Confirm",
+        "Kya aap is item ko delete karke Recovery Trash Bin me bhejna chahte hain?\n\n" + label,
+        doDelete,
+        "Delete"
+      );
+    } else {
+      doDelete();
     }
   };
   function buildHistoryPreviewUrl(item) {
@@ -690,7 +763,7 @@ document.addEventListener('DOMContentLoaded', () => {
       t: cfg.timerSeconds || 10
     };
     try {
-      return (function(){try{return window.parent.location.origin+window.parent.location.pathname;}catch(e){return window.location.origin+window.location.pathname;}})() + "?gateway=" + btoa(encodeURIComponent(JSON.stringify(payload)));
+      return window.location.origin + window.location.pathname + "?gateway=" + btoa(encodeURIComponent(JSON.stringify(payload)));
     } catch (e) {
       return "";
     }
@@ -1005,7 +1078,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.copyCode = async function() { const code = document.getElementById("generatedCode").value; if (code) { await navigator.clipboard.writeText(code); window.egShowToast("Code copied!"); } };
 
   function checkAndRenderSharedGateway() {
-    const urlParams = new URLSearchParams((function(){try{return window.parent.location.search;}catch(e){return window.location.search;}})());
+    const urlParams = new URLSearchParams(window.location.search);
     const encodedData = urlParams.get("gateway");
     if (!encodedData) return false;
     try {
@@ -1126,4 +1199,3 @@ document.addEventListener('DOMContentLoaded', () => {
   try { togglePasswordBox(); } catch (e) {}
   renderHistoryList();
 });
-
