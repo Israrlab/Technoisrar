@@ -117,10 +117,110 @@
     }).join("") : '<div class="box" style="text-align:center;color:var(--muted);">Recovery Trash Bin khali hai.</div>';
     document.getElementById("subPageView").style.display = "flex";
   };
-  window.restoreGatewayTrash = function(i) { var tr = getTrash(), h = getHistory(), it = tr.splice(i,1)[0]; if (it) { delete it.deletedAt; h.unshift(it); setHistory(h); setTrash(tr); } openRecoveryFullPage(); window.egShowToast("Restored!"); };
-  window.restoreAllGatewayTrash = function() { var tr = getTrash(), h = getHistory(); tr.forEach(function(it){ delete it.deletedAt; h.unshift(it); }); setHistory(h); setTrash([]); openRecoveryFullPage(); window.egShowToast("All restored!"); };
-  window.permDeleteGatewayTrash = function(i) { var tr = getTrash(); tr.splice(i,1); setTrash(tr); openRecoveryFullPage(); };
-  window.emptyGatewayTrash = function() { setTrash([]); openRecoveryFullPage(); };
+  window.restoreGatewayTrash = function(i) {
+    var tr = getTrash();
+    if (!tr.length || i < 0 || i >= tr.length) return;
+    var item = tr[i];
+    var label = (item && item.summary) ? item.summary : "Gateway";
+    function doRestore() {
+      var tr2 = getTrash(), h = getHistory();
+      if (i < 0 || i >= tr2.length) return;
+      var it = tr2.splice(i, 1)[0];
+      if (it) {
+        delete it.deletedAt;
+        h.unshift(it);
+        try { setHistory(h); } catch (e) {}
+        try { setTrash(tr2); } catch (e) {}
+      }
+      openRecoveryFullPage();
+      if (typeof window.renderHistoryList === "function") window.renderHistoryList();
+      if (window.egShowToast) window.egShowToast("Restored to History!");
+    }
+    if (typeof window.showVgConfirm === "function") {
+      window.showVgConfirm(
+        "Restore Confirm",
+        "Is item ko History box me restore karna hai?\n\n" + label,
+        doRestore,
+        "Restore"
+      );
+    } else {
+      doRestore();
+    }
+  };
+  window.restoreAllGatewayTrash = function() {
+    var tr = getTrash();
+    if (!tr.length) {
+      if (window.egShowToast) window.egShowToast("Trash already empty!");
+      return;
+    }
+    function doRestoreAll() {
+      var tr2 = getTrash(), h = getHistory();
+      tr2.forEach(function(it) {
+        delete it.deletedAt;
+        h.unshift(it);
+      });
+      try { setHistory(h); } catch (e) {}
+      try { setTrash([]); } catch (e) {}
+      openRecoveryFullPage();
+      if (typeof window.renderHistoryList === "function") window.renderHistoryList();
+      if (window.egShowToast) window.egShowToast("All restored to History!");
+    }
+    if (typeof window.showVgConfirm === "function") {
+      window.showVgConfirm(
+        "Restore All Confirm",
+        "Saare " + tr.length + " items History box me restore ho jayenge. Confirm karein?",
+        doRestoreAll,
+        "Restore All"
+      );
+    } else {
+      doRestoreAll();
+    }
+  };
+  window.permDeleteGatewayTrash = function(i) {
+    var tr = getTrash();
+    if (!tr.length || i < 0 || i >= tr.length) return;
+    var item = tr[i];
+    var label = (item && item.summary) ? item.summary : "Gateway";
+    function doPerm() {
+      var tr2 = getTrash();
+      tr2.splice(i, 1);
+      try { setTrash(tr2); } catch (e) {}
+      openRecoveryFullPage();
+      if (window.egShowToast) window.egShowToast("Permanently deleted!");
+    }
+    if (typeof window.showVgConfirm === "function") {
+      window.showVgConfirm(
+        "Permanent Delete",
+        "Ye item forever delete ho jayega, wapas nahi aayega.\n\n" + label,
+        doPerm,
+        "Delete"
+      );
+    } else {
+      doPerm();
+    }
+  };
+  window.emptyGatewayTrash = function() {
+    var tr = getTrash();
+    if (!tr.length) {
+      if (window.egShowToast) window.egShowToast("Trash already empty!");
+      return;
+    }
+    function doEmpty() {
+      try { setTrash([]); } catch (e) {}
+      openRecoveryFullPage();
+      if (window.egShowToast) window.egShowToast("Trash emptied!");
+    }
+    if (typeof window.showVgConfirm === "function") {
+      window.showVgConfirm(
+        "Delete All Confirm",
+        "Trash ke saare " + tr.length + " items forever delete ho jayenge. Confirm karein?",
+        doEmpty,
+        "Delete All"
+      );
+    } else {
+      doEmpty();
+    }
+  };
   window.openBackupFullPage = function() {
     var hist = getHistory(), defName = "israr-gateway-backup-" + new Date().toISOString().slice(0,10);
     document.getElementById("subPageTitle").textContent = "Backup & Restore Manager";
@@ -545,14 +645,37 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
   window.deleteHistoryItem = function(index) {
-    let hist = JSON.parse(localStorage.getItem("israr_homepage_history_v8") || "[]");
-    let trash = JSON.parse(localStorage.getItem("israr_gateway_trash_v1") || "[]");
-    const removed = hist.splice(index, 1)[0];
-    if (removed) { removed.deletedAt = Date.now(); trash.unshift(removed); }
-    localStorage.setItem("israr_homepage_history_v8", JSON.stringify(hist));
-    localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash));
-    renderHistoryList();
-    window.egShowToast("Moved to Recovery Trash Bin!");
+    try {
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem("israr_homepage_history_v8") || "[]"); } catch(e) { hist = []; }
+      if (!Array.isArray(hist)) hist = [];
+      let trash = [];
+      try { trash = JSON.parse(localStorage.getItem("israr_gateway_trash_v1") || "[]"); } catch(e) { trash = []; }
+      if (!Array.isArray(trash)) trash = [];
+      const removed = hist.splice(index, 1)[0];
+      if (removed) {
+        trash.unshift({
+          config: removed.config || null,
+          code: "",
+          summary: removed.summary || "Gateway",
+          date: removed.date || "",
+          views: removed.views || 0,
+          lines: removed.lines || 0,
+          words: removed.words || 0,
+          chars: removed.chars || 0,
+          id: removed.id || ("gw_del_" + Date.now()),
+          deletedAt: Date.now()
+        });
+      }
+      try { localStorage.setItem("israr_homepage_history_v8", JSON.stringify(hist)); }
+      catch (eH) { try { localStorage.removeItem("israr_homepage_history_v8"); } catch (eH2) {} }
+      try { localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash)); }
+      catch (eT) { /* quota: history already updated */ }
+      if (typeof window.renderHistoryList === "function") window.renderHistoryList();
+      if (window.egShowToast) window.egShowToast("Moved to Recovery Trash Bin!");
+    } catch (err) {
+      console.error(err);
+    }
   };
   function buildHistoryPreviewUrl(item) {
     if (!item || !item.config) return "";
@@ -675,7 +798,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.removeChild(a);
     setTimeout(function() { try { URL.revokeObjectURL(url); } catch (e) {} }, 2500);
   };
-  window.showVgConfirm = function(title, message, onConfirm) {
+  window.showVgConfirm = function(title, message, onConfirm, okLabel) {
     var overlay = document.getElementById("vgConfirmOverlay");
     var titleEl = document.getElementById("vgConfirmTitle");
     var msgEl = document.getElementById("vgConfirmMessage");
@@ -687,21 +810,37 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (titleEl) titleEl.textContent = title || "Confirm";
     if (msgEl) msgEl.textContent = message || "Are you sure?";
+    // default ok text, can be Restore / Delete
+    okBtn.textContent = okLabel || "OK";
     overlay.classList.add("open");
-    function close() {
+    // clone buttons to wipe any old listeners
+    var okNew = okBtn.cloneNode(true);
+    var cancelNew = cancelBtn.cloneNode(true);
+    okBtn.parentNode.replaceChild(okNew, okBtn);
+    cancelBtn.parentNode.replaceChild(cancelNew, cancelBtn);
+    okBtn = okNew;
+    cancelBtn = cancelNew;
+    okBtn.textContent = okLabel || "OK";
+    function closeModal() {
       overlay.classList.remove("open");
-      okBtn.onclick = null;
-      cancelBtn.onclick = null;
-      overlay.onclick = null;
     }
-    cancelBtn.onclick = function(e) { e.stopPropagation(); close(); };
-    okBtn.onclick = function(e) {
+    cancelBtn.addEventListener("click", function(e) {
+      e.preventDefault();
       e.stopPropagation();
-      close();
-      if (typeof onConfirm === "function") onConfirm();
-    };
+      closeModal();
+    });
+    okBtn.addEventListener("click", function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeModal();
+      try {
+        if (typeof onConfirm === "function") onConfirm();
+      } catch (err) {
+        console.error("confirm action failed", err);
+      }
+    });
     overlay.onclick = function(e) {
-      if (e.target === overlay) close();
+      if (e.target === overlay) closeModal();
     };
   };
   window.clearHistory = function() {
@@ -715,15 +854,62 @@ document.addEventListener('DOMContentLoaded', () => {
       "All Delete Confirm",
       "Saari history (" + hist.length + " items) 30-day Recovery Trash Bin me chali jayegi. Confirm karein?",
       function() {
-        var trash = [];
-        try { trash = JSON.parse(localStorage.getItem("israr_gateway_trash_v1") || "[]"); } catch(e) { trash = []; }
-        if (!Array.isArray(trash)) trash = [];
-        hist.forEach(function(h) { h.deletedAt = Date.now(); trash.unshift(h); });
-        localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash));
-        localStorage.removeItem("israr_homepage_history_v8");
-        if (typeof window.renderHistoryList === "function") window.renderHistoryList();
+        try {
+          // 1) ALWAYS clear history first so UI never stays stuck
+          localStorage.removeItem("israr_homepage_history_v8");
+          localStorage.setItem("israr_homepage_history_v8", "[]");
+        } catch (e1) {
+          try { localStorage.setItem("israr_homepage_history_v8", "[]"); } catch (e1b) {}
+        }
+        // 2) Move lightweight copies to trash (no full HTML code → avoids quota fail)
+        try {
+          var trash = [];
+          try { trash = JSON.parse(localStorage.getItem("israr_gateway_trash_v1") || "[]"); } catch(e) { trash = []; }
+          if (!Array.isArray(trash)) trash = [];
+          var now = Date.now();
+          hist.forEach(function(h) {
+            trash.unshift({
+              config: h.config || null,
+              code: "",
+              summary: h.summary || "Gateway",
+              date: h.date || "",
+              views: h.views || 0,
+              lines: h.lines || 0,
+              words: h.words || 0,
+              chars: h.chars || 0,
+              id: h.id || ("gw_del_" + now),
+              deletedAt: now
+            });
+          });
+          if (trash.length > 100) trash = trash.slice(0, 100);
+          try {
+            localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash));
+          } catch (quotaErr) {
+            // shrink until fits
+            while (trash.length > 5) {
+              trash.pop();
+              try { localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash)); break; } catch (e2) {}
+            }
+            try { localStorage.setItem("israr_gateway_trash_v1", JSON.stringify(trash.slice(0, 5))); } catch (e3) {}
+          }
+        } catch (eTrash) {
+          console.error("trash save failed", eTrash);
+        }
+        // 3) Force UI refresh
+        try {
+          if (typeof window.renderHistoryList === "function") window.renderHistoryList();
+        } catch (eR) {}
+        try {
+          var counter = document.getElementById("historyCounter");
+          var totalEl = document.getElementById("totalGenerationsCount");
+          var container = document.getElementById("historyListContainer");
+          if (counter) counter.textContent = "(0)";
+          if (totalEl) totalEl.textContent = "Total Gateways Generated: 0";
+          if (container) container.innerHTML = '<div style="text-align:center;color:var(--muted);padding:12px;font-size:12px;">No saved history yet.</div>';
+        } catch (eUI) {}
         if (window.egShowToast) window.egShowToast("All history moved to Recovery!");
-      }
+      },
+      "Delete"
     );
   };
   window.getShareableLink = function() {
@@ -894,7 +1080,6 @@ document.addEventListener('DOMContentLoaded', () => {
     html += '.footer{margin-top:20px;text-align:center;color:#4a5568;font-size:10px;letter-spacing:1px;}\n</style>\n</head>\n<body>\n';
     html += '<header class="header"><div class="brand"><span class="brand-dot"></span>SECURE ACCESS</div><div class="admin">GATEWAY PREVIEW</div></header>\n';
     html += '<main class="wrapper"><section class="hero"><div class="badge">VERIFICATION REQUIRED</div><h1>Access Gateway</h1><p>Complete the verification steps below to unlock your access key or file.</p></section><section class="panel">\n';
-    html += '<div style="width:320px;height:50px;margin:0 auto 11px;text-align:center;overflow:hidden;"><script>atOptions={"key":"8ce9b8865116f6e66e7fd1eb8048bcd6","format":"iframe","height":50,"width":320,"params":{}};<\/script><script src="https://www.highperformanceformat.com/8ce9b8865116f6e66e7fd1eb8048bcd6/invoke.js"><\/script></div>\n';
 
     links.forEach(function(item, idx){
       const sNum = idx + 1;
@@ -910,7 +1095,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     html += '<div class="step" id="step' + keyStepNum + '"><div class="head"><span class="num">Step ' + keyStepNum + '</span><span class="status" id="status' + keyStepNum + '">LOCKED</span></div><h2>' + (outputMode === 'url' ? 'Download File' : 'Your Access Key') + '</h2><p class="desc">' + (outputMode === 'url' ? 'Your file download link is locked until verification completes.' : 'Your access key is locked until verification completes.') + '</p><div id="keyBox"><div style="font-size:11px;color:#64748a;text-align:center;padding:10px;">Complete previous steps to unlock.</div></div></div>\n';
-html += '</section><div style="width:100%;max-width:640px;margin:14px auto 0;text-align:center;overflow:hidden;"><script async fetchpriority="high" data-cfasync="false" src="https://bicea.org/21/a5d51eb62d72c8ca2ec0119ea8408b7c"><\/script><div id="container-a5d51eb62d72c8ca2ec0119ea8408b7c"></div></div><div class="footer">SECURE ACCESS GATEWAY</div></main>\n<script>\n';
+    html += '</section><div class="footer">SECURE ACCESS GATEWAY</div></main>\n<script>\n';
     html += 'const LINKS=' + JSON.stringify(links) + ';const ENABLE_PASSWORD=' + enablePassword + ';const PASSWORD=' + JSON.stringify(password) + ';const OUTPUT_VAL=' + JSON.stringify(outputValue) + ';const OUTPUT_MODE=' + JSON.stringify(outputMode) + ';const ENABLE_CAPTCHA=' + enableCaptcha + ';const TIMER_SECONDS=' + timerSeconds + ';const ANSWER=' + captchaAnswer + ';const CAPTCHA_STEP=' + (captchaStepNum || 'null') + ';const PASS_STEP=' + (passStepNum || 'null') + ';const KEY_STEP=' + keyStepNum + ';\n';
     html += 'function activate(n){var s=document.getElementById("step"+n),st=document.getElementById("status"+n);if(s)s.classList.add("active");if(st)st.textContent="READY";}\n';
     html += 'function complete(n){var s=document.getElementById("step"+n),st=document.getElementById("status"+n);if(s){s.classList.remove("active");s.classList.add("done");}if(st)st.textContent="DONE";}\n';
