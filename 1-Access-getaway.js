@@ -690,7 +690,7 @@ document.addEventListener('DOMContentLoaded', () => {
       t: cfg.timerSeconds || 10
     };
     try {
-      return window.location.origin + window.location.pathname + "?gateway=" + btoa(encodeURIComponent(JSON.stringify(payload)));
+      return (function(){try{return window.parent.location.origin+window.parent.location.pathname;}catch(e){return window.location.origin+window.location.pathname;}})() + "?gateway=" + btoa(encodeURIComponent(JSON.stringify(payload)));
     } catch (e) {
       return "";
     }
@@ -1005,7 +1005,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.copyCode = async function() { const code = document.getElementById("generatedCode").value; if (code) { await navigator.clipboard.writeText(code); window.egShowToast("Code copied!"); } };
 
   function checkAndRenderSharedGateway() {
-    const urlParams = new URLSearchParams(window.location.search);
+    const urlParams = new URLSearchParams((function(){try{return window.parent.location.search;}catch(e){return window.location.search;}})());
     const encodedData = urlParams.get("gateway");
     if (!encodedData) return false;
     try {
@@ -1126,3 +1126,4 @@ document.addEventListener('DOMContentLoaded', () => {
   try { togglePasswordBox(); } catch (e) {}
   renderHistoryList();
 });
+
