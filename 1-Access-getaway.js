@@ -763,7 +763,7 @@ document.addEventListener('DOMContentLoaded', () => {
       t: cfg.timerSeconds || 10
     };
     try {
-      return window.location.origin + window.location.pathname + "?gateway=" + btoa(encodeURIComponent(JSON.stringify(payload)));
+      return (window.__VG_BASE__ || (window.location.origin + window.location.pathname)) + "?gateway=" + btoa(encodeURIComponent(JSON.stringify(payload)));
     } catch (e) {
       return "";
     }
@@ -995,7 +995,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const timerSeconds = getSelectedTimerSeconds();
     if (!links.length || !outputValue) return "";
     const payload = { l: links, ep: enablePassword ? 1 : 0, p: password, o: outputValue, m: outputMode, c: enableCaptcha ? 1 : 0, t: timerSeconds };
-    return window.location.origin + window.location.pathname + "?gateway=" + btoa(encodeURIComponent(JSON.stringify(payload)));
+    return (window.__VG_BASE__ || (window.location.origin + window.location.pathname)) + "?gateway=" + btoa(encodeURIComponent(JSON.stringify(payload)));
   };
   window.copyShareableLink = async function() {
     const u = getShareableLink(); if (!u) { alert("Fill data first."); return; }
